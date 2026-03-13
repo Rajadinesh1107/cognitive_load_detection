@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>AI Cognitive Stress Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+background:#031a2e;
+font-family:Segoe UI;
+color:white;
+text-align:center;
+}
+
+h1{color:#2dd4bf;}
+
+button{
+padding:10px 20px;
+margin:5px;
+border:none;
+border-radius:8px;
+font-weight:bold;
+cursor:pointer;
+}
+
+.start{background:#10b981;}
+.stop{background:#ef4444;}
+
+.cards{
+display:flex;
+justify-content:center;
+gap:20px;
+margin-top:30px;
+}
+
+.card{
+background:#0f2a44;
+padding:25px;
+width:160px;
+border-radius:12px;
+box-shadow:0 0 15px rgba(0,255,255,0.3);
+}
+
+.graph-area{
+width:700px;
+margin:40px auto;
+background:#0f2a44;
+padding:25px;
+border-radius:10px;
+}
+
+.overall{
+font-size:40px;
+color:#22d3ee;
+padding:15px;
+border-radius:10px;
+box-shadow:0 0 10px #22d3ee;
+}
+
+.glow{
+box-shadow:0 0 30px #00ffff;
+}
+
+#alert{
+display:none;
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:red;
+color:white;
+font-size:30px;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+z-index:999;
+}
+
+table{
+width:80%;
+margin:auto;
+border-collapse:collapse;
+}
+
+th,td{
+padding:10px;
+border-bottom:1px solid #555;
+}
+
+@keyframes shake{
+0%{transform:translate(0,0)}
+25%{transform:translate(5px,-5px)}
+50%{transform:translate(-5px,5px)}
+75%{transform:translate(5px,5px)}
+100%{transform:translate(0,0)}
+}
+
+.shake{
+animation:shake 0.3s infinite;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>🧠 AI Cognitive Stress Dashboard</h1>
+
+<button class="start" onclick="startMonitoring()">Start Monitoring</button>
+<button class="stop" onclick="stopMonitoring()">Stop Monitoring</button>
+
+<div class="cards">
+
+<div class="card">
+<h3>Video</h3>
+<h2 id="video">0%</h2>
+</div>
+
+<div class="card">
+<h3>Audio</h3>
+<h2 id="audio">0%</h2>
+</div>
+
+<div class="card">
+<h3>Keyboard</h3>
+<h2 id="keyboard">0%</h2>
+</div>
+
+<div class="card">
+<h3>Mouse</h3>
+<h2 id="mouse">0%</h2>
+</div>
+
+</div>
+
+<div class="graph-area">
+
+<canvas id="chart"></canvas>
+
+<div class="overall">
+Overall Stress: <span id="overall">0</span>%
+</div>
+
+</div>
+
+<h2>Last 10 Stress Records</h2>
+
+<table>
+
+<thead>
+<tr>
+<th>Timestamp</th>
+<th>Score</th>
+<th>Status</th>
+</tr>
+</thead>
+
+<tbody id="records"></tbody>
+
+</table>
+
+<div id="alert">
+
+🚨 HIGH STRESS DETECTED 🚨
+
+<p id="advice"></p>
+
+<button onclick="closeAlert()">Close</button>
+
+</div>
+
+<script>
+
+let monitoring=false
+
+let keyboardScore=0
+let mouseScore=0
+let videoScore=0
+let audioScore=0
+
+let scores=[]
+
+let lastMouseMove=Date.now()
+
+const adviceList=[
+"☕ Take a tea break",
+"📞 Call your friend",
+"🎮 Play a short game",
+"🚶 Take a small walk",
+"🧘 Take deep breaths"
+]
+
+const beep=new Audio("https://actions.google.com/sounds/v1/alarms/beep_short.ogg")
+
+const ctx=document.getElementById("chart")
+
+const chart=new Chart(ctx,{
+type:'line',
+data:{
+labels:[],
+datasets:[{
+label:"Stress Level",
+data:scores,
+borderColor:"#22d3ee",
+borderWidth:3,
+tension:0.4
+}]
+}
+})
+
+function startMonitoring(){
+
+monitoring=true
+monitorLoop()
+
+}
+
+function stopMonitoring(){
+
+monitoring=false
+
+}
+
+document.addEventListener("keydown",()=>{
+
+if(monitoring){
+
+keyboardScore=Math.min(100,keyboardScore+5)
+document.getElementById("keyboard").innerText=keyboardScore+"%"
+
+}
+
+})
+
+document.addEventListener("mousemove",(e)=>{
+
+if(!monitoring) return
+
+let now=Date.now()
+let diff=now-lastMouseMove
+
+lastMouseMove=now
+
+let speed=Math.max(1,100-diff)
+
+mouseScore=Math.min(100,Math.max(5,speed))
+
+document.getElementById("mouse").innerText=mouseScore+"%"
+
+})
+
+document.addEventListener("click",()=>{
+
+if(!monitoring) return
+
+mouseScore=Math.min(100,mouseScore+10)
+
+document.getElementById("mouse").innerText=mouseScore+"%"
+
+})
+
+setInterval(()=>{
+
+if(!monitoring) return
+
+mouseScore=Math.max(1,mouseScore-2)
+
+document.getElementById("mouse").innerText=mouseScore+"%"
+
+},1000)
+
+function monitorLoop(){
+
+if(!monitoring) return
+
+fetch("/realtime_scores")
+.then(res=>res.json())
+.then(data=>{
+
+videoScore=data.video
+audioScore=data.audio
+
+document.getElementById("video").innerText=videoScore+"%"
+document.getElementById("audio").innerText=audioScore+"%"
+
+let stress=(videoScore+audioScore+keyboardScore+mouseScore)/4
+
+document.getElementById("overall").innerText=Math.floor(stress)
+
+scores.push(stress)
+
+chart.data.labels.push(new Date().toLocaleTimeString())
+chart.update()
+
+fetch("/save_stress",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({score:Math.floor(stress)})
+})
+
+if(stress>50){
+showAlert()
+}
+
+})
+
+setTimeout(monitorLoop,3000)
+
+}
+
+function showAlert(){
+
+let randomAdvice=adviceList[Math.floor(Math.random()*adviceList.length)]
+
+document.getElementById("advice").innerText=randomAdvice
+
+document.getElementById("alert").style.display="flex"
+
+document.body.classList.add("shake")
+document.querySelector(".overall").classList.add("glow")
+
+beep.play()
+
+}
+
+function closeAlert(){
+
+document.getElementById("alert").style.display="none"
+
+document.body.classList.remove("shake")
+document.querySelector(".overall").classList.remove("glow")
+
+}
+
+function loadRecords(){
+
+fetch("/get_records")
+.then(res=>res.json())
+.then(data=>{
+
+let table=document.getElementById("records")
+table.innerHTML=""
+
+data.forEach(row=>{
+
+table.innerHTML+=`
+<tr>
+<td>${row.timestamp}</td>
+<td>${row.score}</td>
+<td>${row.status}</td>
+</tr>
+`
+
+})
+
+})
+
+}
+
+setInterval(loadRecords,5000)
+loadRecords()
+
+</script>
+
+</body>
+</html>
